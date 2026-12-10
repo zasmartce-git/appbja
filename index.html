@@ -23,10 +23,12 @@ button{cursor:pointer;background:var(--card);font-weight:600}.on,.main{backgroun
 .logo{display:grid;grid-template-columns:12px 12px;gap:3px;background:#fff;width:48px;height:48px;border-radius:14px;place-content:center}.logo i{height:12px;border-radius:5px;background:var(--p)}
 #login input{padding:15px}.dk{background:#1B2440;padding:15px}
 .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.quick button{background:none;padding:0;font-size:12px}.quick i{display:grid;place-items:center;height:56px;border-radius:18px;background:var(--card);font-size:24px;font-style:normal;margin-bottom:4px}
-.roles{justify-content:center}.roles button{flex:1}</style></head><body><main id="app"><p>Memuat…</p></main><nav id="nav"></nav><div id="toast"></div>
+.roles{justify-content:center}.roles button{flex:1}
+@media(min-width:800px){#app,#nav{max-width:860px}.grid{grid-template-columns:repeat(4,1fr)}#app:has(#login){display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center;min-height:100vh;padding-bottom:20px}}
+</style></head><body><main id="app"><p>Memuat…</p></main><nav id="nav"></nav><div id="toast"></div>
 <script>onerror=m=>{document.getElementById('app').textContent='Terjadi error: '+m};
 // Tempel URL /exec di bawah ini (atau di js/config.js)
-const URL_BACKEND='https://script.google.com/macros/s/AKfycbyNCyZnxF2TqSnyAR9kjNo2yLMj8tQnRmGXDlvG125WqVJw8TSCVq8OyCL8Zwquu3hP/exec';</script>
+const URL_BACKEND='TEMPEL_URL_EXEC';</script>
 <script src="js/config.js"></script>
 <script>
 const API=typeof GAS_URL==='string'&&GAS_URL.startsWith('https')?GAS_URL:URL_BACKEND;
@@ -34,6 +36,8 @@ let role='Admin';
 const $=s=>document.querySelector(s), ls=localStorage;
 let token=ls.token, S=JSON.parse(ls.cache2||'null'), page='home', filter='semua', q='', period='hari', form='toko', from, to;
 const pending={};
+const valid=r=>!!(r&&r.data&&r.user&&r.channels);
+if(valid(S))S.data.saldo=S.data.saldo||[];else S=null;
 if(ls.dark)document.body.classList.add('dark');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
@@ -47,7 +51,7 @@ async function api(action,body={}){
 function logout(){ls.removeItem('token');ls.removeItem('cache2');token=S=null;render()}
 const save=()=>ls.cache2=JSON.stringify(S);
 async function sync(){
-  try{const r=await api('boot');if(!token)return;S=r;
+  try{const r=await api('boot');if(!token)return;if(!valid(r))throw Error('Respons server tidak lengkap. Perbarui deployment Apps Script.');r.data.saldo=r.data.saldo||[];S=r;
     Object.values(pending).forEach(([t,d])=>{if(!S.data[t].some(x=>x.id===d.id))S.data[t].push(d)});
     save();if(page!=='add')render()}catch(e){toast(e.message)}
 }
@@ -89,8 +93,8 @@ const views={
 function render(){
   if(!token){$('#nav').innerHTML='';$('#app').innerHTML=`<div class="hero"><div class="logo"><i></i><i></i><i></i><i></i></div><h1>APLIKASI<br><span>TOKO BJA</span></h1><p>Catat penjualan, Mini ATM, dan saldo dalam satu tempat.</p>
 <svg viewBox="0 0 360 170" width="100%"><circle cx="180" cy="95" r="75" fill="#5B5BE622"/><rect x="95" y="65" width="150" height="85" rx="8" fill="#fff"/><path d="M85 45h170l12 28H73z" fill="#5B5BE6"/><rect x="112" y="90" width="40" height="60" rx="5" fill="#1B2440"/><rect x="167" y="90" width="62" height="35" rx="5" fill="#c9ccfa"/><rect x="266" y="62" width="58" height="48" rx="10" fill="#fff"/><path d="M276 98V86m12 12V76m12 22V82m12 16V70" stroke="#5B5BE6" stroke-width="6"/><circle cx="55" cy="105" r="24" fill="#2DD4BF"/><text x="55" y="112" text-anchor="middle" font-size="18" fill="#fff">Rp</text><rect x="30" y="150" width="300" height="6" rx="3" fill="#1B244022"/></svg>
-</div>${API.startsWith('https')?'':'<p class="card">⚠️ URL backend belum diisi.</p>'}<div class="chips roles">${['Admin','Karyawan','Staff'].map(r=>`<button type="button" data-role="${r}" class="${r===role?'on':''}">${r}</button>`).join('')}</div><form id="login"><input name="email" type="email" placeholder="✉️  Email" required><input name="pin" type="password" inputmode="numeric" placeholder="🔒  PIN" required><button class="main dk">Masuk →</button></form>`;return}
-  if(!S){$('#app').innerHTML='<p>Memuat data…</p>';return}
+</div><div>${API.startsWith('https')?'':'<p class="card">⚠️ URL backend belum diisi.</p>'}<div class="chips roles">${['Admin','Karyawan','Staff'].map(r=>`<button type="button" data-role="${r}" class="${r===role?'on':''}">${r}</button>`).join('')}</div><form id="login"><input name="email" type="email" placeholder="✉️  Email" required><input name="pin" type="password" inputmode="numeric" placeholder="🔒  PIN" required><button class="main dk">Masuk →</button></form></div>`;return}
+  if(!S){$('#app').innerHTML='<p>Memuat data…</p><button class="main" data-a="out">Kembali ke login</button>';return}
   $('#app').innerHTML=views[page]();
   $('#nav').innerHTML=[['home','🏠 Beranda'],['list','🧾 Riwayat'],['add','+'],...(S.user.peran==='Admin'?[['stat','📈 Analitik']]:[]),['me','👤 Profil']].map(([k,l])=>`<button data-go="${k}" class="${k==='add'?'plus':k===page?'act':''}">${l}</button>`).join('');
 }
@@ -113,7 +117,8 @@ document.onchange=e=>{if(e.target.id==='from'){from=e.target.value;render()}if(e
 document.onsubmit=async e=>{
   e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));
   if(f.id==='login'){const b=f.querySelector('button');b.disabled=true;b.textContent='Sedang masuk…';
-    try{const r=await api('login',{...d,peran:role});token=ls.token=r.token;S=r;save();page='home';render()}catch(err){toast(err.message);b.disabled=false;b.textContent='Masuk →'}return}
+    try{const r=await api('login',{...d,peran:role});token=ls.token=r.token;page='home';
+      if(valid(r)){r.data.saldo=r.data.saldo||[];S=r;save();render()}else{S=null;render();await sync();if(S)toast('Backend masih versi lama, perbarui deployment')}}catch(err){toast(err.message);b.disabled=false;b.textContent='Masuk →'}return}
   if(f.id==='user'){const b=f.querySelector('button');b.disabled=true;
     try{await api('addUser',{data:d});f.reset();toast('Akun tersimpan ✓')}catch(err){toast(err.message)}b.disabled=false;return}
   const t=form;if(t==='pindah'&&d.dari===d.ke)return toast('Channel asal dan tujuan harus berbeda');
