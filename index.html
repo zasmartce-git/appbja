@@ -38,11 +38,13 @@ let token=ls.token, S=JSON.parse(ls.cache2||'null'), page='home', filter='semua'
 const pending={};
 function efek(t, d) {
   const n = +d.nominal || 0, b = +d.adminBank || 0, a = +d.adminAgen || 0, f = +d.feeBank || 0;
+  const T = 'Pendapatan Toko';
+  if (t === 'toko') return {[T]: +d.jumlah || 0};
   if (t === 'pindah') return {[d.dari]: -n - (+d.biayaAdmin || 0), [d.ke]: n};
   if (t !== 'atm' || !d.tipe) return {};
-  if (d.tipe === 'Transfer/Setor') return {[d.channel]: f - n - b, Cash: n + b + a};
+  if (d.tipe === 'Transfer/Setor') return {[d.channel]: f - n - b, Cash: n + b, [T]: a};
   if (d.bayarAdmin === 'Rekening') return {[d.channel]: n + a + f, Cash: -n};
-  return {[d.channel]: n - b + f, Cash: b + a - n};
+  return {[d.channel]: n - b + f, Cash: b - n, [T]: a};
 }
 const apply=(t,d,s)=>{if(t==='saldo'){if(s>0)S.bal[d.channel]=+d.saldo}else Object.entries(efek(t,d)).forEach(([c,v])=>{if(c in S.bal)S.bal[c]+=s*v})};
 const valid=r=>!!(r&&r.data&&r.user&&r.channels);
@@ -67,17 +69,17 @@ async function sync(){
 const all=()=>Object.entries(S.data).flatMap(([t,a])=>a.map(x=>({...x,t}))).sort((a,b)=>(b.tanggal+b.waktuInput).localeCompare(a.tanggal+a.waktuInput));
 function sum(list){
   const s={toko:0,untung:0,modal:0,pindah:0};
-  list.forEach(x=>{if(x.t==='toko')s.toko+=+x.jumlah;else if(x.t==='pindah')s.pindah+=+x.nominal;else if(x.t==='atm'){if(x.jenis)s[x.jenis==='Modal'?'modal':'untung']+=+x.nominal;else{s.modal+=+x.nominal;s.untung+=+x.keuntungan}}});
+  list.forEach(x=>{if(x.t==='toko')s.toko+=+x.jumlah;else if(x.t==='pindah')s.pindah+=+x.nominal;else if(x.t==='atm'){if(x.jenis)s[x.jenis==='Modal'?'modal':'untung']+=+x.nominal;else{const a=x.tipe?+x.adminAgen||0:0;s.modal+=+x.nominal;s.toko+=a;s.untung+=x.keuntungan-a}}});
   s.total=s.toko+s.untung;return s;
 }
-const stats=s=>`<div class="grid" style="margin-top:10px">${[['Pendapatan Toko',s.toko],['Jasa/Admin ATM',s.untung],['Total Pendapatan',s.total],['Nominal Transaksi ATM',s.modal]].map(([l,v])=>`<div class="card"><small>${l}</small><b>${rp(v)}</b></div>`).join('')}</div><div class="card row"><span>Pindah Saldo</span><b>${rp(s.pindah)}</b></div>`;
+const stats=s=>`<div class="grid" style="margin-top:10px">${[['Toko + Jasa Agen',s.toko],['Fee/Untung ATM',s.untung],['Total Pendapatan',s.total],['Nominal Transaksi ATM',s.modal]].map(([l,v])=>`<div class="card"><small>${l}</small><b>${rp(v)}</b></div>`).join('')}</div><div class="card row"><span>Pindah Saldo</span><b>${rp(s.pindah)}</b></div>`;
 const ring=(pct,bg=`conic-gradient(var(--p) ${pct}%,#8883 0)`,label=Math.round(pct)+'%')=>`<div class="ring" style="background:${bg}"><b>${label}</b></div>`;
 const item=x=>`<div class="card row"><div><b>${esc(x.t==='toko'?x.kategori:x.t==='atm'?x.channel+(x.tipe?' · '+x.tipe:''):x.t==='saldo'?'Saldo '+x.channel:x.dari+' → '+x.ke)}</b><small>${x.tanggal} ${esc(x.keterangan)}${x.t==='atm'&&!x.jenis?' · untung '+rp(x.keuntungan):''}${+x.biayaAdmin?' · admin '+rp(x.biayaAdmin):''}</small></div><div><b>${rp(x.jumlah??x.nominal??x.saldo)}</b>${S.user.peran==='Admin'&&page==='list'?`<button data-del="${esc(x.id)}" data-t="${x.t}">Hapus</button>`:''}</div></div>`;
 const chips=(key,cur,opts)=>`<div class="chips">${opts.map(([v,l])=>`<button type="button" data-${key}="${v}" class="${v===cur?'on':''}">${l}</button>`).join('')}</div>`;
 const sel=(n,o)=>`<select name="${n}">${o.map(x=>`<option>${x}</option>`).join('')}</select>`;
 function listHtml(){return all().filter(x=>(filter==='semua'||x.t===filter)&&JSON.stringify(x).toLowerCase().includes(q)).slice(0,100).map(item).join('')||'<p class="card">Belum ada data.</p>'}
-function saldoHtml(){const b=S.bal,rek=S.channels.filter(c=>c!=='Cash').reduce((n,c)=>n+(b[c]||0),0);
-  return `<div class="card">${S.channels.map(c=>`<div class="row"><span>${c}</span><b>${c in b?rp(b[c]):'belum diisi'}</b></div>`).join('')}<hr><div class="row">Total S_rek<b>${rp(rek)}</b></div><div class="row">Total + Cash<b>${rp(rek+(b.Cash||0))}</b></div></div>`}
+function saldoHtml(){const b=S.bal,rek=S.channels.filter(c=>c!=='Cash'&&c!=='Pendapatan Toko').reduce((n,c)=>n+(b[c]||0),0);
+  return `<div class="card">${S.channels.map(c=>`<div class="row"><span>${c}</span><b>${c in b?rp(b[c]):'belum diisi'}</b></div>`).join('')}<hr><div class="row">Total S_rek<b>${rp(rek)}</b></div><div class="row">Total + Cash<b>${rp(rek+(b.Cash||0))}</b></div><div class="row">Total semua<b>${rp(rek+(b.Cash||0)+(b['Pendapatan Toko']||0))}</b></div></div>`}
 const views={
   home(){const l=all().filter(x=>x.tanggal===day()),s=sum(l),pct=S.target?Math.min(100,s.total/S.target*100):0;
     return `<small>Halo,</small><h1>${esc(S.user.nama)} 👋</h1><div class="card row">${ring(pct)}<div><b>Progres Harian</b><small>${rp(s.total)} dari ${rp(S.target)}</small></div></div><div class="quick">${[['toko','🛍️','Toko'],['atm','🏧','Mini ATM'],['pindah','🔁','Pindah'],['saldo','💰','Saldo']].map(([k,i,n])=>`<button data-new="${k}"><i>${i}</i>${n}</button>`).join('')}</div>${stats(s)}<h3>Saldo Rekening & Cash</h3>${saldoHtml()}<h3>Transaksi Hari Ini</h3>${l.map(item).join('')||'<p class="card">Belum ada transaksi.</p>'}`},
@@ -85,10 +87,10 @@ const views={
   add(){const num=(n,l,req='required',min=req?1:0)=>`<input name="${n}" type="number" inputmode="numeric" min="${min}" placeholder="${l}" ${req}>`;
     return `<h1>Tambah Data</h1>${chips('form',form,[['toko','Toko'],['atm','Mini ATM'],['pindah','Pindah Saldo'],['saldo','Input Saldo']])}<form><input name="tanggal" type="date" value="${day()}" required>${
     form==='toko'?sel('kategori',['ATK','Lainnya'])+sel('metodeBayar',['Tunai','QRIS','Transfer'])+num('jumlah','Jumlah'):
-    form==='atm'?sel('tipe',['Transfer/Setor','Tarik Tunai'])+'<small>Rekening (S_rek)</small>'+sel('channel',S.channels.filter(c=>c!=='Cash'))+num('nominal','Nominal transaksi (N)')+num('adminBank','Admin bank (A_bank)','',0)+num('adminAgen','Jasa agen (A_agen)','required',0)+num('feeBank','Fee bank yang langsung cair (opsional)','',0)+'<small>Tarik tunai: admin dibayar</small>'+sel('bayarAdmin',['Tunai','Rekening'])+'<div id="hitung" class="card">Isi nominal untuk melihat hitungan.</div>':
+    form==='atm'?sel('tipe',['Transfer/Setor','Tarik Tunai'])+'<small>Rekening (S_rek)</small>'+sel('channel',S.channels.filter(c=>c!=='Cash'&&c!=='Pendapatan Toko'))+num('nominal','Nominal transaksi (N)')+num('adminBank','Admin bank (A_bank)','',0)+num('adminAgen','Jasa agen (A_agen)','required',0)+num('feeBank','Fee bank yang langsung cair (opsional)','',0)+'<small>Tarik tunai: admin dibayar</small>'+sel('bayarAdmin',['Tunai','Rekening'])+'<div id="hitung" class="card">Isi nominal untuk melihat hitungan.</div>':
     form==='saldo'?'<small>Rekening / Cash</small>'+sel('channel',S.channels)+num('saldo','Saldo saat ini (Rp)','required',0):
     '<small>Dari</small>'+sel('dari',S.channels)+'<small>Ke</small>'+sel('ke',S.channels)+num('nominal','Nominal')+num('biayaAdmin','Biaya admin (opsional)','')
-    }${form==='toko'?(v=>`<div class="card">Hari ini: Toko ${rp(v.toko)} + Jasa/Admin ${rp(v.untung)} = <b>${rp(v.total)}</b></div>`)(sum(all().filter(x=>x.tanggal===day()))):''}<input name="keterangan" placeholder="Keterangan" maxlength="200"><button class="main">Simpan</button></form>`},
+    }${form==='toko'?(v=>`<div class="card">Pendapatan toko hari ini (termasuk jasa agen): <b>${rp(v.toko)}</b></div>`)(sum(all().filter(x=>x.tanggal===day()))):''}<input name="keterangan" placeholder="Keterangan" maxlength="200"><button class="main">Simpan</button></form>`},
   stat(){const now=new Date(),mon=new Date(now);mon.setDate(now.getDate()-(now.getDay()+6)%7);
     const a=period==='kustom'?from||day():period==='minggu'?day(mon):period==='bulan'?day().slice(0,8)+'01':day(), b=period==='kustom'?to||day():day();
     const l=all().filter(x=>x.tanggal>=a&&x.tanggal<=b),s=sum(l),p=s.total?s.toko/s.total*100:0;
@@ -96,7 +98,7 @@ const views={
     return `<h1>Analitik</h1>${chips('p',period,[['hari','Hari Ini'],['minggu','Minggu'],['bulan','Bulan'],['kustom','Kustom']])}${period==='kustom'?`<input type="date" id="from" value="${a}"><input type="date" id="to" value="${b}">`:''}${stats(s)}
     <div class="card row">${ring(p,s.total?`conic-gradient(var(--p) ${p}%,#2DD4BF 0)`:'#8883','')}<div>🟣 Toko ${Math.round(p)}%<br>🟢 Mini ATM ${s.total?Math.round(100-p):0}%</div></div>
     <h3>Tren Harian</h3><div class="card">${days.map(([d,v])=>`<div class="row"><small>${d}</small><b>${rp(v.total)}</b></div><div class="bar" style="width:${v.total/max*100}%"></div>`).join('')||'Belum ada data.'}</div>
-    <h3>Per Channel</h3><div class="card">${S.channels.map(c=>{const v=sum(l.filter(x=>x.channel===c));return `<div class="row"><span>${c}</span><small>Untung ${rp(v.untung)} · Transaksi ${rp(v.modal)}</small></div>`}).join('')}</div>`},
+    <h3>Per Channel</h3><div class="card">${S.channels.map(c=>{const v=sum(l.filter(x=>x.channel===c));return `<div class="row"><span>${c}</span><small>Untung ${rp(v.toko+v.untung)} · Transaksi ${rp(v.modal)}</small></div>`}).join('')}</div>`},
   me(){return `<h1>Profil</h1><div class="card"><b>${esc(S.user.nama)}</b><small>${esc(S.user.email)} · ${esc(S.user.peran)}</small></div>${S.user.peran==='Admin'?`<h3>Tambah Akun Login</h3><form id="user" class="card"><input name="nama" placeholder="Nama" required><input name="email" type="email" placeholder="Email" required><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN (6 angka)" required>${sel('peran',['Karyawan','Staff','Admin'])}<button class="main">Simpan Akun</button></form>`:''}<button class="main" data-a="dark">Mode Terang/Gelap</button><button class="main" data-a="sync">Muat Ulang Data</button><button class="main" data-a="out">Keluar</button>`}
 };
 function render(){
@@ -123,7 +125,7 @@ document.onclick=async e=>{
 };
 document.oninput=e=>{if(e.target.id==='q'){q=e.target.value.toLowerCase();$('#list').innerHTML=listHtml()}};
 document.addEventListener('input',e=>{const h=$('#hitung'),m=e.target.form;if(!h||!m)return;const d=Object.fromEntries(new FormData(m)),x=efek('atm',d),u=v=>(v<0?'- ':'+ ')+rp(Math.abs(v));
-  h.innerHTML=`Saldo ${esc(d.channel)}: <b>${u(x[d.channel])}</b><br>Saldo Cash: <b>${u(x.Cash)}</b><br>Keuntungan: <b>${rp(+d.adminAgen+ +d.feeBank)}</b>`});
+  h.innerHTML=`Saldo ${esc(d.channel)}: <b>${u(x[d.channel]||0)}</b><br>Saldo Cash: <b>${u(x.Cash)}</b><br>Pendapatan Toko: <b>${u(x['Pendapatan Toko']||0)}</b><br>Keuntungan: <b>${rp(+d.adminAgen+ +d.feeBank)}</b>`});
 document.onchange=e=>{if(e.target.id==='from'){from=e.target.value;render()}if(e.target.id==='to'){to=e.target.value;render()}};
 document.onsubmit=async e=>{
   e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));
