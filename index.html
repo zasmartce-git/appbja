@@ -38,6 +38,7 @@ let role='Admin';
 const $=s=>document.querySelector(s), ls=localStorage;
 let token=ls.token, S=JSON.parse(ls.cache2||'null'), page='home', filter='semua', q='', period='hari', form='toko', from, to;
 const pending={};
+let tab='kasir', cart={}, saleId;
 function efek(t, d) {
   const n = +d.nominal || 0, b = +d.adminBank || 0, a = +d.adminAgen || 0, f = +d.feeBank || 0;
   const T = 'Pendapatan Toko';
@@ -66,7 +67,7 @@ const save=()=>ls.cache2=JSON.stringify(S);
 async function sync(){
   try{const r=await api('boot');if(!token)return;if(!valid(r))throw Error('Respons server tidak lengkap. Perbarui deployment Apps Script.');r.data.saldo=r.data.saldo||[];if(!r.bal)toast('Backend masih versi lama, perbarui deployment');r.bal=r.bal||{};S=r;
     Object.values(pending).forEach(([t,d])=>{if(!S.data[t].some(x=>x.id===d.id)){S.data[t].push(d);apply(t,d,1)}});
-    save();if(!['add','me','set'].includes(page))render()}catch(e){toast(e.message)}
+    save();if(!['add','me','set','atk'].includes(page))render()}catch(e){toast(e.message)}
 }
 const all=()=>Object.entries(S.data).flatMap(([t,a])=>a.map(x=>({...x,t}))).sort((a,b)=>(b.tanggal+b.waktuInput).localeCompare(a.tanggal+a.waktuInput));
 function sum(list){
@@ -82,13 +83,14 @@ const sel=(n,o)=>`<select name="${n}">${o.map(x=>`<option>${x}</option>`).join('
 function listHtml(){return all().filter(x=>(filter==='semua'||x.t===filter)&&JSON.stringify(x).toLowerCase().includes(q)).slice(0,100).map(item).join('')||'<p class="card">Belum ada data.</p>'}
 function saldoHtml(){const b=S.bal,rek=S.channels.filter(c=>c!=='Cash'&&c!=='Pendapatan Toko').reduce((n,c)=>n+(b[c]||0),0);
   return `<div class="card">${S.channels.map(c=>`<div class="row"><span>${c}</span><b>${c in b?rp(b[c]):'belum diisi'}</b></div>`).join('')}<hr><div class="row">Total S_rek<b>${rp(rek)}</b></div><div class="row">Total + Cash<b>${rp(rek+(b.Cash||0))}</b></div><div class="row">Total semua<b>${rp(rek+(b.Cash||0)+(b['Pendapatan Toko']||0))}</b></div></div>`}
+const total=()=>S.atk.produk.reduce((n,p)=>n+(cart[p.id]||0)*p.harga,0);
 const views={
   home(){const l=all().filter(x=>x.tanggal===day()),s=sum(l),pct=S.target?Math.min(100,s.total/S.target*100):0;
     return `<small>Halo,</small><h1>${esc(S.user.nama)} 👋</h1>${S.foto?`<img class="dash" src="${esc(S.foto)}" alt="Foto dashboard">`:'<div class="dash">🏪 TOKO BJA</div>'}<div class="quick">${[['toko','🛍️','Toko'],['atm','🏧','Mini ATM'],['pindah','🔁','Pindah'],['saldo','💰','Saldo']].filter(a=>a[0]!=='saldo'||S.user.peran==='Admin').map(([k,i,n])=>`<button data-new="${k}"><i>${i}</i>${n}</button>`).join('')}</div>${stats(s)}<h3>Saldo Rekening & Cash</h3>${saldoHtml()}<h3>Transaksi Hari Ini</h3>${l.map(item).join('')||'<p class="card">Belum ada transaksi.</p>'}`},
   list(){return `<h1>Riwayat</h1><input id="q" placeholder="Cari..." value="${esc(q)}">${chips('f',filter,[['semua','Semua'],['toko','Toko'],['atm','Mini ATM'],['pindah','Pindah'],['saldo','Saldo']])}<div id="list">${listHtml()}</div>`},
   add(){const num=(n,l,req='required',min=req?1:0)=>`<input name="${n}" type="number" inputmode="numeric" min="${min}" placeholder="${l}" ${req}>`;
-    return `<h1>Tambah Data</h1>${chips('form',form,[['toko','Toko'],['atm','Mini ATM'],['pindah','Pindah Saldo'],['saldo','Input Saldo']].filter(a=>a[0]!=='saldo'||S.user.peran==='Admin'))}<form><input name="tanggal" type="date" value="${day()}" required>${
-    form==='toko'?sel('kategori',['ATK','Lainnya'])+sel('metodeBayar',['Tunai','QRIS','Transfer'])+num('jumlah','Jumlah'):
+    return `<h1>Tambah Data</h1>${chips('form',form,[['toko','Toko'],['atm','Mini ATM'],['pindah','Pindah Saldo'],['saldo','Input Saldo'],['kasir','Kasir ATK']].filter(a=>a[0]!=='saldo'||S.user.peran==='Admin'))}<form><input name="tanggal" type="date" value="${day()}" required>${
+    form==='toko'?sel('kategori',['ATK','Lainnya'])+sel('metodeBayar',(S.atk?S.atk.metode:['Tunai','QRIS','Transfer']).map(esc))+num('jumlah','Jumlah'):
     form==='atm'?sel('tipe',['Transfer/Setor','Tarik Tunai','Pulsa/Listrik'])+'<small>Rekening (S_rek)</small>'+sel('channel',S.channels.filter(c=>c!=='Cash'&&c!=='Pendapatan Toko'))+num('nominal','Nominal transaksi (N)')+num('adminBank','Admin bank (A_bank)','',0)+num('adminAgen','Jasa agen (A_agen)','required',0)+num('feeBank','Fee bank yang langsung cair (opsional)','',0)+'<small>Tarik tunai: admin dibayar</small>'+sel('bayarAdmin',['Tunai','Rekening'])+'<div id="hitung" class="card">Isi nominal untuk melihat hitungan.</div>':
     form==='saldo'?'<small>Rekening / Cash</small>'+sel('channel',S.channels)+num('saldo','Saldo saat ini (Rp)','required',0):
     '<small>Dari</small>'+sel('dari',S.channels)+'<small>Ke</small>'+sel('ke',S.channels)+num('nominal','Nominal')+num('biayaAdmin','Biaya admin (opsional)','')
@@ -101,6 +103,21 @@ const views={
     <div class="card row">${ring(p,s.total?`conic-gradient(var(--p) ${p}%,#2DD4BF 0)`:'#8883','')}<div>🟣 Toko ${Math.round(p)}%<br>🟢 Mini ATM ${s.total?Math.round(100-p):0}%</div></div>
     <h3>Tren Harian</h3><div class="card">${days.map(([d,v])=>`<div class="row"><small>${d}</small><b>${rp(v.total)}</b></div><div class="bar" style="width:${v.total/max*100}%"></div>`).join('')||'Belum ada data.'}</div>
     <h3>Per Channel</h3><div class="card">${S.channels.map(c=>{const v=sum(l.filter(x=>x.channel===c));return `<div class="row"><span>${c}</span><small>Untung ${rp(v.toko+v.untung)} · Transaksi ${rp(v.modal)}</small></div>`}).join('')}</div>`},
+  atk(){const A=S.atk;if(!A)return '<h1>Toko ATK</h1><p class="card">Perbarui deployment Apps Script, lalu muat ulang data.</p>';
+    const adm=S.user.peran==='Admin',opt=A.produk.map(p=>`<option value="${esc(p.id)}">${esc(p.nama)}</option>`).join(''),
+    row=(a,b)=>`<div class="card row"><span>${a}</span><b>${b}</b></div>`, frm=(op,isi,l)=>`<form data-op="${op}" class="card">${isi}<button class="main">${l}</button></form>`,
+    inp=(n,l,t='text',x='required')=>`<input name="${n}" type="${t}" placeholder="${l}" ${x}>`;
+    const jual=all().filter(x=>x.t==='toko'&&x.items);let h='';
+    if(tab==='kasir')h=A.produk.map(p=>`<div class="card row"><span>${esc(p.nama)}<small>${rp(p.harga)} · stok ${+p.stok}</small></span><div class="row"><button type="button" data-cart="${esc(p.id)}" data-n="-1">−</button><span>${cart[p.id]||0}</span><button type="button" class="on" data-cart="${esc(p.id)}" data-n="1">+</button></div></div>`).join('')+frm('jual',`<input name="tanggal" type="date" value="${day()}" required><select name="pelanggan"><option value="">Pelanggan umum</option>${A.pelanggan.map(p=>`<option>${esc(p.nama)}</option>`).join('')}</select>${sel('metode',A.metode.map(esc))}<h3>Total <span id="total">${rp(total())}</span></h3>`,'Simpan Transaksi');
+    if(tab==='produk')h=(adm?'<button class="main" data-a="ekspor">⬇️ Ekspor Excel</button><h3>⬆️ Impor Excel</h3><input id="impor" type="file" accept=".xlsx,.xls,.csv"><small>Kolom: Nama Barang, Harga, Stok</small>'+frm('produk',`<select name="pid"><option value="">+ Produk baru</option>${opt}</select>`+inp('nama','Nama produk')+inp('harga','Harga jual','number','min="1" required'),'Simpan Produk'):'')+A.produk.map(p=>row(esc(p.nama),rp(p.harga))).join('');
+    if(tab==='stok')h=(adm?frm('stok',`<select name="pid">${opt}</select>`+inp('qty','Tambah stok (minus untuk kurangi)','number'),'Simpan Stok'):'')+A.produk.map(p=>row(esc(p.nama),(p.stok<=5?'⚠️ ':'')+ +p.stok)).join('');
+    if(tab==='pelanggan')h=frm('pelanggan',inp('nama','Nama pelanggan')+inp('hp','No HP','tel',''),'Tambah Pelanggan')+A.pelanggan.map(p=>row(esc(p.nama),esc(p.hp))).join('');
+    if(tab==='bayar')h=A.metode.map(m=>row(esc(m),'✓')).join('')+(adm?frm('metode',`<input name="daftar" value="${esc(A.metode.join(','))}" required><small>Pisahkan dengan koma</small>`,'Simpan Metode'):'');
+    if(tab==='laporan'){const l=jual.filter(x=>x.tanggal.startsWith(day().slice(0,7))),by={},qty={},tot=a=>a.reduce((n,x)=>n+ +x.jumlah,0);
+      l.forEach(x=>{by[x.metodeBayar]=(by[x.metodeBayar]||0)+ +x.jumlah;JSON.parse(x.items).forEach(([p,n])=>qty[p]=(qty[p]||0)+n)});
+      h=row('Penjualan hari ini',rp(tot(l.filter(x=>x.tanggal===day()))))+row('Bulan ini ('+l.length+' transaksi)',rp(tot(l)))+'<h3>Per Metode Bayar</h3>'+Object.entries(by).map(([m,v])=>row(esc(m),rp(v))).join('')+'<h3>Produk Terlaris</h3>'+Object.entries(qty).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([p,n])=>row(esc((A.produk.find(x=>x.id===p)||{nama:'(dihapus)'}).nama),n)).join('')}
+    if(tab==='riwayat')h=jual.slice(0,50).map(item).join('');
+    return `<h1>Toko ATK</h1>${chips('tab',tab,[['kasir','Transaksi'],['produk','Produk'],['stok','Stok'],['pelanggan','Pelanggan'],['bayar','Metode Bayar'],['laporan','Laporan'],['riwayat','Riwayat']].filter(a=>adm||a[0]!=='laporan'))}${h||'<p class="card">Belum ada data.</p>'}`},
   me(){const u=S.user;return `<h1>Profil</h1><div class="card" style="text-align:center">${u.foto?`<img class="ava" src="${esc(u.foto)}" alt="Foto profil">`:'<div class="ava">👤</div>'}<b>${esc(u.nama)}</b><small>${esc(u.email)} · ${esc(u.peran)}</small><small>📱 ${esc(u.hp||'No HP belum diisi')}</small></div><button class="main" data-go="set">⚙️ Pengaturan</button>
     <h3>Ubah Profil</h3><form id="prof" class="card"><input name="nama" value="${esc(u.nama)}" placeholder="Nama" required><input value="${esc(u.email)}" disabled><input name="hp" type="tel" value="${esc(u.hp||'')}" placeholder="No HP"><small>Foto profil</small><input name="file" type="file" accept="image/*"><button class="main">Simpan Profil</button></form>`},
   set(){const pin='<input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="PIN baru (6 angka)" required>';
@@ -115,14 +132,17 @@ function render(){
 </div><div>${API.startsWith('https')?'':'<p class="card">⚠️ URL backend belum diisi.</p>'}<div class="chips roles">${['Admin','Karyawan','Staff'].map(r=>`<button type="button" data-role="${r}" class="${r===role?'on':''}">${r}</button>`).join('')}</div><form id="login"><input name="email" type="email" placeholder="✉️  Email" required><input name="pin" type="password" inputmode="numeric" placeholder="🔒  PIN" required><button class="main dk">Masuk →</button></form></div>`;return}
   if(!S){$('#app').innerHTML='<p>Memuat data…</p><button class="main" data-a="out">Kembali ke login</button>';return}
   $('#app').innerHTML=views[page]();
-  $('#nav').innerHTML=[['home','🏠 Beranda'],['list','🧾 Riwayat'],['add','+'],...(S.user.peran==='Admin'?[['stat','📈 Analitik']]:[]),['me','👤 Profil']].map(([k,l])=>`<button data-go="${k}" class="${k==='add'?'plus':k===page||(k==='me'&&page==='set')?'act':''}">${l}</button>`).join('');
+  $('#nav').innerHTML=[['home','🏠 Beranda'],['list','🧾 Riwayat'],['atk','🏪 Toko'],['add','+'],...(S.user.peran==='Admin'?[['stat','📈 Analitik']]:[]),['me','👤 Profil']].map(([k,l])=>`<button data-go="${k}" class="${k==='add'?'plus':k===page||(k==='me'&&page==='set')?'act':''}">${l}</button>`).join('');
 }
 document.onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.go){page=d.go;render();scrollTo(0,0)}
   else if(d.role){role=d.role;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}
   else if(d.new){form=d.new;page='add';render()}
-  else if(d.f){filter=d.f;render()}else if(d.p){period=d.p;render()}else if(d.form){form=d.form;render()}
+  else if(d.f){filter=d.f;render()}else if(d.p){period=d.p;render()}else if(d.form){if(d.form==='kasir'){page='atk';tab='kasir'}else form=d.form;render()}
+  else if(d.tab){tab=d.tab;render()}
+  else if(d.cart){const p=S.atk.produk.find(x=>x.id===d.cart);cart[p.id]=Math.max(0,Math.min(+p.stok,(cart[p.id]||0)+ +d.n));saleId=null;b.parentNode.querySelector('span').textContent=cart[p.id];$('#total').textContent=rp(total())}
+  else if(d.a==='ekspor'){try{await excel();const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(S.atk.produk.map(p=>({'Nama Barang':p.nama,Harga:+p.harga,Stok:+p.stok})),{header:['Nama Barang','Harga','Stok']}),'Barang');XLSX.writeFile(w,'barang-toko-bja.xlsx')}catch(err){toast(err.message)}}
   else if(d.a==='out')logout();else if(d.a==='sync')sync().then(()=>toast('Data dimuat ulang'));else if(d.a==='dark')ls.dark=document.body.classList.toggle('dark')?'1':'';
   else if(d.del){
     if(!b.ok){b.ok=1;b.textContent='Yakin?';return}
@@ -136,7 +156,12 @@ document.addEventListener('input',e=>{const h=$('#hitung'),m=e.target.form;if(!h
   h.innerHTML=`Saldo ${esc(d.channel)}: <b>${u(x[d.channel]||0)}</b><br>Saldo Cash: <b>${u(x.Cash)}</b><br>Pendapatan Toko: <b>${u(x['Pendapatan Toko']||0)}</b><br>Keuntungan: <b>${rp(+d.adminAgen+ +d.feeBank)}</b>`});
 async function kecil(file,w){const i=await createImageBitmap(file),c=document.createElement('canvas');let u;
   do{const s=Math.min(1,w/i.width);c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);u=c.toDataURL('image/jpeg',.7);w*=.8}while(u.length>45000);return u}
-document.onchange=e=>{if(e.target.id==='fotoDash'&&e.target.files[0])kecil(e.target.files[0],800).then(async foto=>{toast('Mengunggah…');await api('fotoDash',{data:{foto}});S.foto=foto;save();toast('Foto beranda diganti ✓')}).catch(err=>toast(err.message));if(e.target.id==='from'){from=e.target.value;render()}if(e.target.id==='to'){to=e.target.value;render()}};
+const excel=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(Error('Gagal memuat pustaka Excel, cek internet'));document.head.append(s)});
+async function imporFile(el){try{toast('Mengimpor…');await excel();const w=XLSX.read(await el.files[0].arrayBuffer());
+  const angka=v=>typeof v==='string'?v.replace(/[^\d-]/g,''):v;
+  const rows=XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]],{defval:''}).map(r=>{const o={};Object.keys(r).forEach(k=>o[k.toLowerCase().trim()]=r[k]);return [o['nama barang']??o.nama??'',angka(o.harga??''),angka(o.stok??'')]});
+  const r=await api('atk',{op:'impor',data:{rows}});r.bal=r.bal||{};S=r;save();render();toast(r.hasil)}catch(err){toast(err.message);el.value=''}}
+document.onchange=e=>{if(e.target.id==='impor'&&e.target.files[0])imporFile(e.target);if(e.target.id==='fotoDash'&&e.target.files[0])kecil(e.target.files[0],800).then(async foto=>{toast('Mengunggah…');await api('fotoDash',{data:{foto}});S.foto=foto;save();toast('Foto beranda diganti ✓')}).catch(err=>toast(err.message));if(e.target.id==='from'){from=e.target.value;render()}if(e.target.id==='to'){to=e.target.value;render()}};
 document.onsubmit=async e=>{
   e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));
   if(f.id==='login'){const b=f.querySelector('button');b.disabled=true;b.textContent='Sedang masuk…';
@@ -147,6 +172,10 @@ document.onsubmit=async e=>{
   if(f.id==='prof'||f.id==='reset'){const b=f.querySelector('button');b.disabled=true;
     try{if(f.id==='prof'){d.foto=d.file.size?await kecil(d.file,240):S.user.foto||'';delete d.file;await api('profil',{data:d});Object.assign(S.user,d);save();render()}
       else{await api('resetPin',{data:d});f.reset()}toast('Tersimpan ✓')}catch(err){toast(err.message)}b.disabled=false;return}
+  if(f.dataset.op){const op=f.dataset.op,btn=f.querySelector('button');
+    if(op==='jual'){d.items=Object.entries(cart).filter(x=>x[1]);if(!d.items.length)return toast('Pilih produk dulu');d.id=saleId=saleId||crypto.randomUUID()}
+    btn.disabled=true;toast('Menyimpan…');
+    try{const r=await api('atk',{op,data:d});r.bal=r.bal||{};S=r;save();if(op==='jual'){cart={};saleId=null}render();toast('Tersimpan ✓')}catch(err){toast(err.message);btn.disabled=false}return}
   const t=form;if(t==='pindah'&&d.dari===d.ke)return toast('Channel asal dan tujuan harus berbeda');
   d.id=crypto.randomUUID();d.waktuInput=new Date().toISOString();
   if(t==='atm')d.keuntungan=+d.adminAgen+ +d.feeBank;
