@@ -48,10 +48,10 @@ body{background:#eef3fd}body.dark{background:#10162b}.chips{flex-wrap:nowrap;ove
 
 body{line-height:1.5}.card .row+.row{border-top:1px solid #8882;margin-top:10px;padding-top:10px}.lab{display:flex;align-items:center;gap:10px}.dot{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;font-style:normal;font-weight:700;flex:none}.tot{background:linear-gradient(135deg,#1d5fe0,#4c8df8);color:#fff}.tot .row+.row{border-color:#fff4}
 .thumb{width:40px;height:40px;object-fit:cover;border-radius:10px;vertical-align:middle;margin-right:10px}.menu .thumb{width:44px;height:44px;margin:0}
-@media(min-width:900px){#app{max-width:1000px;margin:0 0 0 250px;padding:24px 32px 40px}#app:has(#login){margin:auto;max-width:860px}header{margin:-24px -32px 16px;border-radius:0 0 26px 26px;text-align:left;padding:24px 32px}
+@media(min-width:900px){body{padding-left:220px}body:has(#nav:empty){padding-left:0}#app{max-width:1200px;margin:0 auto;padding:24px 32px 40px}#app:has(#login){margin:auto;max-width:860px}header{margin:-24px -32px 16px;border-radius:0 0 26px 26px;text-align:left;padding:24px 32px}
  #nav{top:0;bottom:auto;height:100vh;right:auto;left:0;width:220px;max-width:none;flex-direction:column;justify-content:flex-start;gap:6px;padding:24px 14px;border-radius:0 24px 24px 0}
- #nav button{max-width:none;width:100%;display:flex;align-items:center;gap:10px;font-size:14px;text-align:left;padding:12px 14px;border-radius:14px}#nav button br{display:none}#nav .plus{width:100%;height:46px;margin:0 0 8px;order:-1;border-radius:14px}
- .menu{grid-template-columns:repeat(4,1fr)}.dash{aspect-ratio:auto;height:260px}.quick{max-width:560px}#toast{left:60%}}
+ #nav button{max-width:none;width:100%;display:flex;align-items:center;gap:10px;font-size:14px;text-align:left;padding:12px 14px;border-radius:14px}#nav button br{display:none}#nav .plus{justify-content:center;width:100%;height:46px;margin:0 0 8px;order:-1;border-radius:14px}
+ .menu{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.dash{aspect-ratio:auto;height:260px}.quick{max-width:none;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}#toast{left:60%}}
 </style></head><body><main id="app"><p>Memuat…</p></main><nav id="nav"></nav><div id="toast"></div><div id="struk"></div>
 <script>onerror=m=>{document.getElementById('app').textContent='Terjadi error: '+m};
 // Tempel URL /exec di bawah ini (atau di js/config.js)
